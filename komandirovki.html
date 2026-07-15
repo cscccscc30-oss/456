@@ -1,0 +1,1404 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Маршрутный лист — учёт командирования</title>
+<style>
+  :root{
+    --bg:#f5f5f7;
+    --panel:#ffffff;
+    --panel-2:#fafafa;
+    --border:#e5e5ea;
+    --text:#1d1d1f;
+    --text-dim:#6e6e73;
+    --accent:#0071e3;
+    --accent-hover:#0077ed;
+    --accent-dim:#e8f0fe;
+    --green:#1d8a4a;
+    --green-bg:#e3f7ea;
+    --red:#d92d20;
+    --red-bg:#fdeceb;
+    --amber:#b7791f;
+    --amber-bg:#fdf3d9;
+    --radius:12px;
+    --shadow:0 1px 2px rgba(0,0,0,.05), 0 1px 6px rgba(0,0,0,.05);
+    --shadow-lg:0 12px 40px rgba(0,0,0,.16);
+    --ease:cubic-bezier(.4,0,.2,1);
+  }
+  :root[data-theme="dark"]{
+    --bg:#1c1c1e;
+    --panel:#2c2c2e;
+    --panel-2:#242426;
+    --border:#3d3d40;
+    --text:#f5f5f7;
+    --text-dim:#98989d;
+    --accent:#0a84ff;
+    --accent-hover:#3aa0ff;
+    --accent-dim:rgba(10,132,255,.16);
+    --green:#32d16b;
+    --green-bg:rgba(50,209,107,.14);
+    --red:#ff6961;
+    --red-bg:rgba(255,105,97,.14);
+    --amber:#f2b73a;
+    --amber-bg:rgba(242,183,58,.14);
+    --shadow:0 1px 2px rgba(0,0,0,.3), 0 1px 6px rgba(0,0,0,.3);
+    --shadow-lg:0 20px 60px rgba(0,0,0,.5);
+  }
+  *{box-sizing:border-box;}
+  html{background:var(--bg);min-height:100%;}
+  body{
+    margin:0;
+    min-height:100vh;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",Segoe UI,Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg);
+    color:var(--text);
+    transition:background-color .25s var(--ease),color .25s var(--ease);
+    -webkit-font-smoothing:antialiased;
+  }
+  ::selection{background:var(--accent);color:#fff;}
+
+  .stage-color-0{--sc:#0071e3;} .stage-color-1{--sc:#5856d6;} .stage-color-2{--sc:#af52de;}
+  .stage-color-3{--sc:#ff375f;} .stage-color-4{--sc:#ff9500;} .stage-color-5{--sc:#ffcc00;}
+  .stage-color-6{--sc:#34c759;} .stage-color-7{--sc:#00c7be;} .stage-color-8{--sc:#30b0c7;}
+
+  header.topbar{
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    padding:14px 22px;
+    background:color-mix(in srgb, var(--panel) 88%, transparent);
+    backdrop-filter:blur(14px) saturate(1.6);
+    -webkit-backdrop-filter:blur(14px) saturate(1.6);
+    border-bottom:1px solid var(--border);
+    position:sticky;
+    top:0;
+    z-index:20;
+    transition:background-color .25s var(--ease),border-color .25s var(--ease);
+  }
+  header.topbar h1{
+    font-size:18px;
+    margin:0;
+    white-space:nowrap;
+    display:flex;
+    align-items:center;
+    gap:9px;
+    letter-spacing:-.01em;
+  }
+  header.topbar h1 .logo{
+    width:32px;height:32px;border-radius:9px;
+    background:linear-gradient(135deg,var(--accent),#5856d6);
+    display:flex;align-items:center;justify-content:center;color:#fff;
+    box-shadow:0 2px 8px rgba(0,113,227,.35);
+    flex-shrink:0;
+  }
+  .stats{
+    display:flex;
+    gap:22px;
+    font-size:12.5px;
+    color:var(--text-dim);
+  }
+  .stats b{color:var(--text);font-size:17px;display:block;font-weight:700;letter-spacing:-.02em;}
+  .stat-item{text-align:center;}
+  .topbar-actions{display:flex;gap:8px;align-items:center;}
+  button{
+    font-family:inherit;
+    cursor:pointer;
+    border:none;
+    border-radius:9px;
+    font-size:14px;
+    padding:9px 15px;
+    transition:filter .15s var(--ease),transform .1s var(--ease),background-color .2s var(--ease);
+  }
+  button:hover{filter:brightness(1.05);}
+  button:active{transform:scale(.96);}
+  .btn-primary{background:var(--accent);color:#fff;font-weight:600;display:inline-flex;align-items:center;gap:6px;}
+  .btn-primary:hover{background:var(--accent-hover);filter:none;}
+  .btn-secondary{background:var(--accent-dim);color:var(--accent);font-weight:600;display:inline-flex;align-items:center;gap:6px;}
+  .btn-ghost{background:transparent;color:var(--text-dim);}
+  .btn-ghost:hover{background:var(--bg);filter:none;}
+  .btn-danger{background:var(--red-bg);color:var(--red);font-weight:600;}
+  .icon-btn{
+    width:36px;height:36px;padding:0;
+    display:flex;align-items:center;justify-content:center;
+    background:var(--bg);color:var(--text-dim);
+    border:1px solid transparent;
+  }
+  .icon-btn:hover{color:var(--text);filter:none;border-color:var(--border);}
+
+  main{padding:20px 22px 44px;}
+  .board{
+    display:flex;
+    gap:14px;
+    overflow-x:auto;
+    padding-bottom:12px;
+  }
+  .column{
+    flex:0 0 268px;
+    background:var(--panel-2);
+    border:1px solid var(--border);
+    border-radius:var(--radius);
+    display:flex;
+    flex-direction:column;
+    max-height:calc(100vh - 140px);
+    transition:background-color .25s var(--ease),border-color .25s var(--ease);
+  }
+  .column-header{
+    padding:13px 14px 11px;
+    border-bottom:1px solid var(--border);
+    font-size:12.5px;
+    font-weight:700;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    color:var(--text);
+    gap:8px;
+  }
+  .column-header .titlewrap{display:flex;align-items:center;gap:8px;min-width:0;}
+  .column-header .dot-stage{width:8px;height:8px;border-radius:50%;background:var(--sc,var(--accent));flex-shrink:0;}
+  .column-header .titletext{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .column-header .count{
+    background:var(--panel);
+    border:1px solid var(--border);
+    color:var(--text-dim);
+    border-radius:20px;
+    padding:1px 8px;
+    font-size:11.5px;
+    font-weight:700;
+    flex-shrink:0;
+  }
+  .column.final .column-header{color:var(--green);}
+  .column.final{border-color:color-mix(in srgb, var(--green) 30%, var(--border));}
+  .column-body{
+    padding:10px;
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+    overflow-y:auto;
+  }
+  .column-empty{
+    color:var(--text-dim);
+    font-size:12px;
+    text-align:center;
+    padding:26px 4px;
+    opacity:.7;
+  }
+
+  @keyframes cardIn{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:translateY(0);}}
+
+  /* Ticket-stub card */
+  .card{
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-left:3px solid var(--sc,var(--accent));
+    border-radius:12px;
+    cursor:pointer;
+    box-shadow:var(--shadow);
+    overflow:hidden;
+    position:relative;
+    animation:cardIn .28s var(--ease) both;
+    transition:transform .16s var(--ease),box-shadow .16s var(--ease),border-color .2s var(--ease);
+  }
+  .card:hover{transform:translateY(-2px);box-shadow:var(--shadow-lg);}
+  .card.done{border-left-color:var(--green);}
+  .card-top{padding:11px 12px 8px;display:flex;gap:9px;align-items:flex-start;}
+  .avatar{
+    width:30px;height:30px;border-radius:9px;flex-shrink:0;
+    background:linear-gradient(135deg,var(--sc,var(--accent)),color-mix(in srgb, var(--sc,var(--accent)) 60%, #fff));
+    color:#fff;font-size:12px;font-weight:700;
+    display:flex;align-items:center;justify-content:center;
+    text-transform:uppercase;
+  }
+  .card.done .avatar{background:linear-gradient(135deg,var(--green),#5fd68e);}
+  .card-toptext{min-width:0;flex:1;}
+  .card-dest{font-size:13.5px;font-weight:700;margin:0 0 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:-.01em;}
+  .card-name{font-size:12px;color:var(--text-dim);margin:0 0 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .card-dates{font-size:11px;color:var(--text-dim);display:flex;align-items:center;gap:4px;}
+  .card-dates svg{flex-shrink:0;}
+  .card-perf{
+    position:relative;
+    height:0;
+    border-top:2px dashed var(--border);
+    margin:0 -1px;
+  }
+  .card-perf::before,.card-perf::after{
+    content:"";
+    position:absolute;
+    top:-7px;
+    width:14px;height:14px;
+    border-radius:50%;
+    background:var(--panel-2);
+    border:1px solid var(--border);
+  }
+  .card-perf::before{left:-8px;}
+  .card-perf::after{right:-8px;}
+  .card-bottom{padding:9px 12px 11px;}
+  .card-stage{font-size:11.5px;font-weight:600;color:var(--sc,var(--accent));margin-bottom:7px;display:flex;align-items:center;gap:5px;}
+  .card.done .card-stage{color:var(--green);}
+  .dots{display:flex;gap:4px;}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--border);transition:background-color .2s var(--ease);}
+  .dot.filled{background:var(--sc,var(--accent));}
+  .dot.current{box-shadow:0 0 0 3px color-mix(in srgb, var(--sc,var(--accent)) 25%, transparent);}
+  .card.done .dot.filled{background:var(--green);}
+  .card-del{
+    position:absolute;
+    top:8px;right:8px;
+    width:24px;height:24px;
+    border-radius:7px;
+    background:var(--panel);
+    border:1px solid var(--border);
+    color:var(--text-dim);
+    display:none;
+    align-items:center;justify-content:center;
+    padding:0;
+  }
+  .card:hover .card-del{display:flex;}
+  .card-del:hover{background:var(--red-bg);color:var(--red);border-color:transparent;filter:none;}
+
+  /* Modal */
+  .overlay{
+    position:fixed;inset:0;
+    background:rgba(15,18,25,.45);
+    display:flex;
+    align-items:center;justify-content:center;
+    z-index:100;
+    padding:20px;
+    opacity:0;
+    visibility:hidden;
+    transition:opacity .18s var(--ease),visibility .18s;
+    backdrop-filter:blur(2px);
+  }
+  .overlay.open{opacity:1;visibility:visible;}
+  .modal{
+    background:var(--panel);
+    border-radius:16px;
+    width:100%;max-width:540px;
+    max-height:90vh;
+    overflow-y:auto;
+    padding:24px;
+    box-shadow:var(--shadow-lg);
+    transform:scale(.94) translateY(8px);
+    transition:transform .2s var(--ease);
+  }
+  .overlay.open .modal{transform:scale(1) translateY(0);}
+  .modal h2{margin:0 0 18px;font-size:18px;display:flex;align-items:center;gap:9px;letter-spacing:-.01em;}
+  .field{margin-bottom:14px;}
+  .field label{
+    display:block;
+    font-size:12.5px;
+    font-weight:600;
+    color:var(--text-dim);
+    margin-bottom:6px;
+  }
+  .field .req{color:var(--red);}
+  .field input,.field select,.field textarea{
+    width:100%;
+    padding:10px 11px;
+    border:1px solid var(--border);
+    border-radius:9px;
+    font-size:14px;
+    font-family:inherit;
+    background:var(--bg);
+    color:var(--text);
+    transition:border-color .15s var(--ease),box-shadow .15s var(--ease);
+  }
+  .field input:focus,.field select:focus,.field textarea:focus{
+    outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-dim);
+  }
+  .field textarea{resize:vertical;min-height:64px;}
+  .field-error{color:var(--red);font-size:12px;margin-top:5px;display:none;}
+  .field.error input,.field.error select{border-color:var(--red);}
+  .field.error .field-error{display:block;}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px;}
+  .hint{font-size:12px;color:var(--text-dim);margin-top:-6px;margin-bottom:14px;line-height:1.6;}
+
+  /* Drawer */
+  .drawer-overlay{
+    position:fixed;inset:0;
+    background:rgba(15,18,25,.4);
+    z-index:90;
+    opacity:0;visibility:hidden;
+    transition:opacity .2s var(--ease),visibility .2s;
+  }
+  .drawer-overlay.open{opacity:1;visibility:visible;}
+  .drawer{
+    position:fixed;top:0;right:0;bottom:0;
+    width:460px;max-width:100vw;
+    background:var(--bg);
+    box-shadow:-6px 0 24px rgba(0,0,0,.15);
+    transform:translateX(100%);
+    transition:transform .28s var(--ease);
+    z-index:95;
+    display:flex;flex-direction:column;
+  }
+  .drawer.open{transform:translateX(0);}
+  .drawer-head{
+    background:var(--panel);
+    border-bottom:1px solid var(--border);
+    padding:18px 18px;
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    gap:10px;
+  }
+  .drawer-head h2{margin:0 0 4px;font-size:17px;letter-spacing:-.01em;}
+  .drawer-head .sub{font-size:12.5px;color:var(--text-dim);display:flex;align-items:center;gap:5px;}
+  .drawer-body{padding:14px;overflow-y:auto;flex:1;}
+  .stage-block{
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:var(--radius);
+    margin-bottom:10px;
+    overflow:hidden;
+    transition:border-color .2s var(--ease);
+  }
+  .stage-block.active{border-color:color-mix(in srgb, var(--accent) 35%, var(--border));box-shadow:0 0 0 3px var(--accent-dim);}
+  .stage-head{
+    padding:13px 14px;
+    display:flex;
+    align-items:center;
+    gap:10px;
+    cursor:pointer;
+    user-select:none;
+  }
+  .stage-num{
+    width:25px;height:25px;border-radius:50%;
+    background:var(--bg);color:var(--text-dim);
+    font-size:12px;font-weight:700;
+    display:flex;align-items:center;justify-content:center;
+    flex-shrink:0;
+    transition:background-color .2s var(--ease),color .2s var(--ease);
+  }
+  .stage-block.done .stage-num{background:var(--green-bg);color:var(--green);}
+  .stage-block.active .stage-num{background:var(--accent);color:#fff;}
+  .stage-title{font-size:13.5px;font-weight:600;flex:1;}
+  .stage-status{font-size:11px;color:var(--text-dim);font-weight:600;}
+  .stage-block.done .stage-status{color:var(--green);}
+  .stage-block.locked{opacity:.5;}
+  .stage-chevron{color:var(--text-dim);display:flex;transition:transform .2s var(--ease);flex-shrink:0;}
+  .stage-block.open .stage-chevron{transform:rotate(180deg);}
+  .stage-body{
+    padding:0 14px 14px;
+    max-height:0;
+    overflow:hidden;
+    transition:max-height .25s var(--ease);
+  }
+  .stage-block.open .stage-body,.stage-block.active .stage-body{max-height:2000px;}
+  .stage-view{font-size:13px;line-height:1.7;}
+  .stage-view .kv{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dashed var(--border);padding:4px 0;}
+  .stage-view .kv span:first-child{color:var(--text-dim);flex-shrink:0;}
+  .stage-view .kv span:last-child{text-align:right;}
+  .approver{
+    border:1px solid var(--border);
+    border-radius:10px;
+    padding:12px;
+    margin-bottom:10px;
+    background:var(--bg);
+  }
+  .approver h4{margin:0 0 9px;font-size:12.5px;display:flex;align-items:center;gap:6px;}
+  .decision-badge{
+    display:inline-flex;align-items:center;gap:4px;
+    font-size:11px;font-weight:700;
+    padding:3px 9px;border-radius:20px;
+  }
+  .decision-badge.approved{background:var(--green-bg);color:var(--green);}
+  .decision-badge.rejected{background:var(--red-bg);color:var(--red);}
+  .decision-badge.pending{background:var(--amber-bg);color:var(--amber);}
+  .approval-warning{
+    background:var(--amber-bg);color:var(--amber);
+    border-radius:9px;padding:10px 12px;
+    font-size:12px;margin-bottom:12px;
+    display:flex;gap:8px;align-items:flex-start;line-height:1.5;
+  }
+  .approval-warning svg{flex-shrink:0;margin-top:1px;}
+  .stage-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;}
+  .integration-status{
+    font-size:12px;border-radius:9px;padding:10px 12px;margin-top:10px;
+    display:flex;justify-content:space-between;align-items:center;gap:8px;
+    line-height:1.5;
+  }
+  .integration-status span{display:flex;align-items:center;gap:6px;}
+  .integration-status.sent{background:var(--green-bg);color:var(--green);}
+  .integration-status.error{background:var(--red-bg);color:var(--red);}
+  .integration-status.none{background:var(--bg);color:var(--text-dim);border:1px solid var(--border);}
+
+  .empty-board{
+    text-align:center;
+    padding:70px 20px;
+    color:var(--text-dim);
+  }
+  .empty-board svg{opacity:.35;margin-bottom:14px;}
+  .empty-board .big{font-size:15px;color:var(--text);font-weight:600;margin-bottom:5px;}
+
+  .banner-done{
+    background:var(--green-bg);color:var(--green);
+    border-radius:10px;padding:12px 14px;margin-bottom:12px;
+    font-size:13px;font-weight:600;
+    display:flex;align-items:center;gap:8px;
+  }
+
+  /* Toasts */
+  #toastHost{
+    position:fixed;bottom:20px;right:20px;
+    display:flex;flex-direction:column;gap:10px;
+    z-index:200;max-width:340px;
+  }
+  @keyframes toastIn{from{opacity:0;transform:translateX(24px);}to{opacity:1;transform:translateX(0);}}
+  .toast{
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:12px;
+    padding:12px 14px;
+    box-shadow:var(--shadow-lg);
+    display:flex;
+    align-items:flex-start;
+    gap:10px;
+    font-size:13px;
+    animation:toastIn .22s var(--ease);
+    transition:opacity .2s var(--ease),transform .2s var(--ease);
+  }
+  .toast.leaving{opacity:0;transform:translateX(24px);}
+  .toast .ic{flex-shrink:0;margin-top:1px;}
+  .toast.success .ic{color:var(--green);}
+  .toast.error .ic{color:var(--red);}
+  .toast.info .ic{color:var(--accent);}
+  .toast .msg{flex:1;line-height:1.45;}
+
+  @media (max-width:640px){
+    .drawer{width:100vw;}
+    .row2{grid-template-columns:1fr;}
+    header.topbar h1{font-size:15px;}
+    header.topbar h1 .logo{width:28px;height:28px;}
+    .stats{gap:12px;}
+    .stats b{font-size:15px;}
+    main{padding:14px;}
+    #toastHost{left:14px;right:14px;max-width:none;bottom:14px;}
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <h1><span class="logo" id="svgLogo"></span> Маршрутный лист</h1>
+  <div class="stats">
+    <div class="stat-item"><b id="statTotal">0</b>всего</div>
+    <div class="stat-item"><b id="statProgress">0</b>в процессе</div>
+    <div class="stat-item"><b id="statDone">0</b>завершено</div>
+  </div>
+  <div class="topbar-actions">
+    <button class="icon-btn" id="btnTheme" title="Переключить тему"></button>
+    <button class="icon-btn" id="btnSettings" title="Настройки интеграции с 1С"></button>
+    <button class="btn-primary" id="btnNewTrip"></button>
+  </div>
+</header>
+
+<main>
+  <div class="board" id="board"></div>
+</main>
+
+<!-- New trip modal -->
+<div class="overlay" id="overlayNew">
+  <div class="modal">
+    <h2></h2>
+    <form id="formNew">
+      <div class="field">
+        <label>ФИО сотрудника <span class="req">*</span></label>
+        <input type="text" id="f_fullName" required>
+        <div class="field-error">Обязательное поле</div>
+      </div>
+      <div class="row2">
+        <div class="field">
+          <label>Должность</label>
+          <input type="text" id="f_position">
+        </div>
+        <div class="field">
+          <label>Отдел / подразделение</label>
+          <input type="text" id="f_department">
+        </div>
+      </div>
+      <div class="field">
+        <label>Город / страна назначения</label>
+        <input type="text" id="f_destination">
+      </div>
+      <div class="row2">
+        <div class="field">
+          <label>Дата начала</label>
+          <input type="date" id="f_dateStart">
+        </div>
+        <div class="field">
+          <label>Дата окончания</label>
+          <input type="date" id="f_dateEnd">
+        </div>
+      </div>
+      <div class="field">
+        <label>Инициатор (руководитель)</label>
+        <input type="text" id="f_initiator">
+      </div>
+      <div class="field">
+        <label>Основание / повод командировки</label>
+        <textarea id="f_reason"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-ghost" id="btnCancelNew">Отмена</button>
+        <button type="submit" class="btn-primary">Создать заявку</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Settings modal -->
+<div class="overlay" id="overlaySettings">
+  <div class="modal">
+    <h2>Интеграция с 1С:Бухгалтерией</h2>
+    <div class="field">
+      <label>Режим передачи</label>
+      <select id="s_mode">
+        <option value="file">Файл выгрузки (XML, по умолчанию)</option>
+        <option value="http">HTTP-сервис 1С</option>
+      </select>
+    </div>
+    <div id="httpFields">
+      <div class="field">
+        <label>URL HTTP-сервиса</label>
+        <input type="text" id="s_url" placeholder="https://1c.company.local/hs/trips/orders">
+      </div>
+      <div class="field">
+        <label>Логин</label>
+        <input type="text" id="s_login">
+      </div>
+      <div class="field">
+        <label>Пароль</label>
+        <input type="password" id="s_password" autocomplete="off">
+      </div>
+      <div class="hint">Логин и адрес сервиса сохраняются между сессиями. Пароль хранится только в памяти открытой вкладки браузера и никогда не записывается на диск — при новом входе его нужно ввести заново.</div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn-ghost" id="btnCancelSettings">Отмена</button>
+      <button type="button" class="btn-primary" id="btnSaveSettings">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<!-- Drawer -->
+<div class="drawer-overlay" id="drawerOverlay"></div>
+<div class="drawer" id="drawer">
+  <div class="drawer-head">
+    <div>
+      <h2 id="drawerTitle">—</h2>
+      <div class="sub" id="drawerSub">—</div>
+    </div>
+    <div style="display:flex;gap:6px;">
+      <button class="icon-btn" id="btnDeleteTrip" title="Удалить командировку"></button>
+      <button class="icon-btn" id="btnCloseDrawer" title="Закрыть"></button>
+    </div>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+</div>
+
+<div id="toastHost"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- Icons ----------
+  var ICON_PATHS = {
+    settings:'<circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>',
+    plus:'<line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line>',
+    trash:'<polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line>',
+    x:'<line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line>',
+    check:'<polyline points="20 6 9 17 4 12"></polyline>',
+    checkCircle:'<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline>',
+    xCircle:'<circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line>',
+    infoCircle:'<circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line>',
+    moon:'<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>',
+    sun:'<circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>',
+    send:'<line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>',
+    alert:'<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line>',
+    mapPin:'<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle>',
+    calendar:'<rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line>',
+    briefcase:'<rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>',
+    chevronDown:'<polyline points="6 9 12 15 18 9"></polyline>',
+    inbox:'<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path>'
+  };
+  function icon(name, size){
+    return '<svg width="'+(size||18)+'" height="'+(size||18)+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+(ICON_PATHS[name]||"")+'</svg>';
+  }
+
+  var STAGE_TITLES = [
+    "Заявка на командирование",
+    "Формирование цели",
+    "Бронирование билетов",
+    "Бронирование гостиницы",
+    "Согласование",
+    "Издание приказа",
+    "Выплата командировочных",
+    "Отчёт о командировании",
+    "Занесение в табель учёта рабочего времени"
+  ];
+  var STAGE_COLORS = ["#0071e3","#5856d6","#af52de","#ff375f","#ff9500","#ffcc00","#34c759","#00c7be","#30b0c7"];
+  var FINAL_STAGE = STAGE_TITLES.length + 1; // 10 = done
+  var FINAL_COLOR = "#1d8a4a";
+
+  var STAGE_FIELDS = {
+    2: [
+      {key:"description", label:"Подробное описание цели", type:"textarea"},
+      {key:"tasks", label:"Перечень задач (каждая с новой строки)", type:"textarea"},
+      {key:"expectedResult", label:"Ожидаемый результат", type:"textarea"}
+    ],
+    3: [
+      {key:"transport", label:"Вид транспорта", type:"select", options:["Самолёт","Поезд","Автобус","Автомобиль"]},
+      {key:"route", label:"Маршрут", type:"text"},
+      {key:"dateDepart", label:"Дата выезда", type:"date"},
+      {key:"dateReturn", label:"Дата возвращения", type:"date"},
+      {key:"bookingNumber", label:"Номер брони / билета", type:"text"},
+      {key:"cost", label:"Стоимость", type:"number"}
+    ],
+    4: [
+      {key:"name", label:"Название гостиницы", type:"text"},
+      {key:"address", label:"Адрес", type:"text"},
+      {key:"dateCheckin", label:"Дата заезда", type:"date"},
+      {key:"dateCheckout", label:"Дата выезда", type:"date"},
+      {key:"bookingNumber", label:"Номер брони", type:"text"},
+      {key:"cost", label:"Стоимость проживания", type:"number"}
+    ],
+    6: [
+      {key:"number", label:"Номер приказа", type:"text"},
+      {key:"date", label:"Дата приказа", type:"date"},
+      {key:"signedBy", label:"Подписант — ФИО Генерального директора", type:"text"},
+      {key:"note", label:"Примечание / приложенный документ", type:"textarea"}
+    ],
+    7: [
+      {key:"perDiem", label:"Суточные (₸/день)", type:"number"},
+      {key:"advance", label:"Сумма аванса", type:"number"},
+      {key:"date", label:"Дата выплаты", type:"date"},
+      {key:"method", label:"Способ выплаты", type:"select", options:["Наличными","На карту","На расчётный счёт"]}
+    ],
+    8: [
+      {key:"summary", label:"Краткий отчёт о выполненной работе", type:"textarea"},
+      {key:"dateSubmitted", label:"Дата сдачи отчёта", type:"date"},
+      {key:"attachments", label:"Приложенные документы (описание)", type:"textarea"}
+    ],
+    9: [
+      {key:"days", label:"Количество дней в командировке", type:"number"},
+      {key:"code", label:"Код в табеле", type:"text"},
+      {key:"dateEntered", label:"Дата внесения записи", type:"date"},
+      {key:"enteredBy", label:"Кто внёс данные", type:"text"}
+    ]
+  };
+  var STAGE_DATA_KEY = {
+    1:"application",2:"purpose",3:"tickets",4:"hotel",
+    5:"approval",6:"order",7:"payment",8:"report",9:"timesheet"
+  };
+
+  var state = {
+    trips: [],
+    settings: {mode:"file", url:"", login:""},
+    password: "" // in-memory only, never persisted
+  };
+
+  function uid(){
+    return (crypto.randomUUID ? crypto.randomUUID() : ("id-"+Date.now()+"-"+Math.random().toString(16).slice(2)));
+  }
+
+  // ---------- Theme ----------
+  function initTheme(){
+    var saved = localStorage.getItem("ml_theme");
+    var theme = saved || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    setTheme(theme);
+  }
+  function setTheme(theme){
+    document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem("ml_theme", theme);
+    var btn = document.getElementById("btnTheme");
+    if(btn) btn.innerHTML = icon(theme==="dark" ? "sun" : "moon", 17);
+  }
+  function toggleTheme(){
+    var cur = document.documentElement.getAttribute("data-theme");
+    setTheme(cur==="dark" ? "light" : "dark");
+  }
+
+  // ---------- Toasts ----------
+  var TOAST_ICONS = {success:"checkCircle", error:"xCircle", info:"infoCircle"};
+  function toast(message, type){
+    type = type || "info";
+    var host = document.getElementById("toastHost");
+    var el = document.createElement("div");
+    el.className = "toast "+type;
+    el.innerHTML = '<span class="ic">'+icon(TOAST_ICONS[type],18)+'</span><span class="msg">'+escapeHtml(message)+'</span>';
+    host.appendChild(el);
+    setTimeout(function(){
+      el.classList.add("leaving");
+      setTimeout(function(){ el.remove(); }, 220);
+    }, 3800);
+  }
+
+  function load(){
+    try{
+      var t = localStorage.getItem("ml_trips");
+      if(t===null){
+        state.trips = buildDemoData();
+        localStorage.setItem("ml_trips", JSON.stringify(state.trips));
+      } else {
+        state.trips = JSON.parse(t);
+      }
+    }catch(e){ state.trips = []; }
+    try{
+      var s = localStorage.getItem("ml_settings");
+      if(s) state.settings = Object.assign(state.settings, JSON.parse(s));
+    }catch(e){}
+  }
+  function saveTrips(){
+    localStorage.setItem("ml_trips", JSON.stringify(state.trips));
+  }
+  function saveSettings(){
+    localStorage.setItem("ml_settings", JSON.stringify({
+      mode: state.settings.mode, url: state.settings.url, login: state.settings.login
+    }));
+  }
+
+  function fmtDate(d){
+    if(!d) return "—";
+    var parts = d.split("-");
+    if(parts.length!==3) return d;
+    return parts[2]+"."+parts[1]+"."+parts[0];
+  }
+  function initials(name){
+    if(!name) return "?";
+    var parts = name.trim().split(/\s+/);
+    return (parts[0][0]||"") + (parts[1] ? parts[1][0] : "");
+  }
+
+  // ---------- Stats & board ----------
+  function renderStats(){
+    var total = state.trips.length;
+    var done = state.trips.filter(function(t){return t.stage===FINAL_STAGE;}).length;
+    document.getElementById("statTotal").textContent = total;
+    document.getElementById("statDone").textContent = done;
+    document.getElementById("statProgress").textContent = total-done;
+  }
+
+  function progressDotsHtml(trip){
+    var html = '<div class="dots">';
+    for(var i=1;i<=STAGE_TITLES.length;i++){
+      var cls = "dot";
+      if(trip.stage===FINAL_STAGE || i<trip.stage) cls += " filled";
+      else if(i===trip.stage) cls += " filled current";
+      html += '<span class="'+cls+'"></span>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function renderBoard(){
+    var board = document.getElementById("board");
+    board.innerHTML = "";
+
+    var columns = STAGE_TITLES.map(function(t,i){return {num:i+1,title:t,final:false,color:STAGE_COLORS[i]};});
+    columns.push({num:FINAL_STAGE, title:"Оформлено полностью", final:true, color:FINAL_COLOR});
+
+    if(state.trips.length===0){
+      board.innerHTML = '<div class="empty-board" style="width:100%;">'+icon("inbox",44)+
+        '<div class="big">Пока нет ни одной командировки</div>'+
+        '<div>Нажмите «Новая заявка», чтобы начать оформление.</div></div>';
+      return;
+    }
+
+    columns.forEach(function(col){
+      var tripsInCol = state.trips.filter(function(t){return t.stage===col.num;});
+      var colEl = document.createElement("div");
+      colEl.className = "column"+(col.final?" final":"");
+      var headHtml = '<div class="column-header">'+
+        '<span class="titlewrap"><span class="dot-stage" style="--sc:'+col.color+'"></span><span class="titletext">'+escapeHtml(col.title)+'</span></span>'+
+        '<span class="count">'+tripsInCol.length+'</span></div>';
+      var bodyHtml = '<div class="column-body">';
+      if(tripsInCol.length===0){
+        bodyHtml += '<div class="column-empty">Пусто</div>';
+      }else{
+        tripsInCol.forEach(function(trip){
+          bodyHtml += cardHtml(trip, col.final, col.color);
+        });
+      }
+      bodyHtml += '</div>';
+      colEl.innerHTML = headHtml + bodyHtml;
+      board.appendChild(colEl);
+    });
+
+    board.querySelectorAll(".card").forEach(function(el){
+      el.addEventListener("click", function(e){
+        if(e.target.closest(".card-del")) return;
+        openDrawer(el.getAttribute("data-id"));
+      });
+    });
+    board.querySelectorAll(".card-del").forEach(function(el){
+      el.addEventListener("click", function(e){
+        e.stopPropagation();
+        deleteTrip(el.getAttribute("data-id"));
+      });
+    });
+  }
+
+  function cardHtml(trip, isFinal, color){
+    var app = trip.application || {};
+    var stageTitle = isFinal ? "Оформлено полностью" : ("Этап "+trip.stage+" из "+STAGE_TITLES.length);
+    return (
+      '<div class="card'+(isFinal?" done":"")+'" data-id="'+trip.id+'" style="--sc:'+color+'">'+
+        '<button class="card-del" data-id="'+trip.id+'" title="Удалить">'+icon("trash",14)+'</button>'+
+        '<div class="card-top">'+
+          '<div class="avatar">'+escapeHtml(initials(app.fullName))+'</div>'+
+          '<div class="card-toptext">'+
+            '<p class="card-dest">'+escapeHtml(app.destination||"Без направления")+'</p>'+
+            '<p class="card-name">'+escapeHtml(app.fullName||"—")+'</p>'+
+            '<p class="card-dates">'+icon("calendar",12)+fmtDate(app.dateStart)+' — '+fmtDate(app.dateEnd)+'</p>'+
+          '</div>'+
+        '</div>'+
+        '<div class="card-perf"></div>'+
+        '<div class="card-bottom">'+
+          '<div class="card-stage">'+(isFinal?icon("checkCircle",13):"")+escapeHtml(stageTitle)+'</div>'+
+          progressDotsHtml(trip)+
+        '</div>'+
+      '</div>'
+    );
+  }
+
+  function escapeHtml(s){
+    return String(s==null?"":s).replace(/[&<>"']/g, function(c){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+    });
+  }
+
+  // ---------- New trip ----------
+  var overlayNew = document.getElementById("overlayNew");
+  document.getElementById("btnNewTrip").addEventListener("click", function(){
+    document.getElementById("formNew").reset();
+    document.getElementById("f_fullName").closest(".field").classList.remove("error");
+    overlayNew.classList.add("open");
+    setTimeout(function(){ document.getElementById("f_fullName").focus(); }, 200);
+  });
+  document.getElementById("btnCancelNew").addEventListener("click", function(){
+    overlayNew.classList.remove("open");
+  });
+  overlayNew.addEventListener("click", function(e){ if(e.target===overlayNew) overlayNew.classList.remove("open"); });
+  document.addEventListener("keydown", function(e){
+    if(e.key==="Escape"){
+      overlayNew.classList.remove("open");
+      overlaySettings.classList.remove("open");
+      closeDrawer();
+    }
+  });
+
+  document.getElementById("formNew").addEventListener("submit", function(e){
+    e.preventDefault();
+    var fullNameEl = document.getElementById("f_fullName");
+    var fullName = fullNameEl.value.trim();
+    if(!fullName){
+      fullNameEl.closest(".field").classList.add("error");
+      fullNameEl.focus();
+      return;
+    }
+    fullNameEl.closest(".field").classList.remove("error");
+
+    var trip = {
+      id: uid(),
+      createdAt: new Date().toISOString(),
+      stage: 2,
+      application: {
+        fullName: fullName,
+        position: val("f_position"),
+        department: val("f_department"),
+        destination: val("f_destination"),
+        dateStart: val("f_dateStart"),
+        dateEnd: val("f_dateEnd"),
+        initiator: val("f_initiator"),
+        reason: val("f_reason")
+      },
+      purpose:{}, tickets:{}, hotel:{},
+      approval:{
+        manager:{fullName:"",decision:"На рассмотрении",date:""},
+        deputyCeo:{fullName:"",decision:"На рассмотрении",date:""},
+        hr:{fullName:"",decision:"На рассмотрении",date:""}
+      },
+      order:{ uploadStatus:{status:"none", timestamp:null, error:null} },
+      payment:{}, report:{}, timesheet:{}
+    };
+    state.trips.unshift(trip);
+    saveTrips();
+    overlayNew.classList.remove("open");
+    renderBoard();
+    renderStats();
+    toast('Заявка «'+fullName+'» создана', "success");
+  });
+
+  function val(id){ return document.getElementById(id).value.trim(); }
+
+  // ---------- Settings ----------
+  var overlaySettings = document.getElementById("overlaySettings");
+  document.getElementById("btnSettings").addEventListener("click", function(){
+    document.getElementById("s_mode").value = state.settings.mode;
+    document.getElementById("s_url").value = state.settings.url||"";
+    document.getElementById("s_login").value = state.settings.login||"";
+    document.getElementById("s_password").value = state.password||"";
+    toggleHttpFields();
+    overlaySettings.classList.add("open");
+  });
+  document.getElementById("btnCancelSettings").addEventListener("click", function(){
+    overlaySettings.classList.remove("open");
+  });
+  overlaySettings.addEventListener("click", function(e){ if(e.target===overlaySettings) overlaySettings.classList.remove("open"); });
+  document.getElementById("s_mode").addEventListener("change", toggleHttpFields);
+  function toggleHttpFields(){
+    document.getElementById("httpFields").style.display =
+      document.getElementById("s_mode").value==="http" ? "block" : "none";
+  }
+  document.getElementById("btnSaveSettings").addEventListener("click", function(){
+    state.settings.mode = document.getElementById("s_mode").value;
+    state.settings.url = document.getElementById("s_url").value.trim();
+    state.settings.login = document.getElementById("s_login").value.trim();
+    state.password = document.getElementById("s_password").value;
+    saveSettings();
+    overlaySettings.classList.remove("open");
+    toast("Настройки интеграции с 1С сохранены", "success");
+  });
+
+  // ---------- Delete ----------
+  function deleteTrip(id){
+    var trip = state.trips.find(function(t){return t.id===id;});
+    if(!trip) return;
+    var app = trip.application||{};
+    if(!confirm('Удалить командировку «'+(app.fullName||"без имени")+' — '+(app.destination||"?")+'»? Это действие нельзя отменить.')) return;
+    state.trips = state.trips.filter(function(t){return t.id!==id;});
+    saveTrips();
+    renderBoard();
+    renderStats();
+    closeDrawer();
+    toast("Командировка удалена", "info");
+  }
+
+  // ---------- Drawer ----------
+  var drawer = document.getElementById("drawer");
+  var drawerOverlay = document.getElementById("drawerOverlay");
+  var currentTripId = null;
+
+  function openDrawer(id){
+    currentTripId = id;
+    renderDrawer();
+    drawer.classList.add("open");
+    drawerOverlay.classList.add("open");
+  }
+  function closeDrawer(){
+    drawer.classList.remove("open");
+    drawerOverlay.classList.remove("open");
+    currentTripId = null;
+  }
+  document.getElementById("btnCloseDrawer").addEventListener("click", closeDrawer);
+  drawerOverlay.addEventListener("click", closeDrawer);
+  document.getElementById("btnDeleteTrip").addEventListener("click", function(){
+    if(currentTripId) deleteTrip(currentTripId);
+  });
+
+  function getTrip(){ return state.trips.find(function(t){return t.id===currentTripId;}); }
+
+  function renderDrawer(){
+    var trip = getTrip();
+    if(!trip){ closeDrawer(); return; }
+    var app = trip.application||{};
+    document.getElementById("drawerTitle").textContent = app.fullName||"Без имени";
+    document.getElementById("drawerSub").innerHTML = icon("mapPin",13)+" "+escapeHtml(app.destination||"—")+" &nbsp;·&nbsp; "+fmtDate(app.dateStart)+" — "+fmtDate(app.dateEnd);
+
+    var body = document.getElementById("drawerBody");
+    body.innerHTML = "";
+    if(trip.stage===FINAL_STAGE){
+      var banner = document.createElement("div");
+      banner.className = "banner-done";
+      banner.innerHTML = icon("checkCircle",18)+" Командировка оформлена полностью";
+      body.appendChild(banner);
+    }
+    for(var i=1;i<=STAGE_TITLES.length;i++){
+      body.appendChild(renderStageBlock(trip, i));
+    }
+  }
+
+  function renderStageBlock(trip, stageNum){
+    var block = document.createElement("div");
+    var status = stageNum < trip.stage ? "done" : (stageNum===trip.stage ? "active" : "locked");
+    block.className = "stage-block "+status;
+
+    var head = document.createElement("div");
+    head.className = "stage-head";
+    var statusLabel = status==="done" ? "Пройден" : status==="active" ? "Текущий" : "Заблокирован";
+    head.innerHTML =
+      '<div class="stage-num">'+(status==="done"?icon("check",13):stageNum)+'</div>'+
+      '<div class="stage-title">'+escapeHtml(STAGE_TITLES[stageNum-1])+'</div>'+
+      '<div class="stage-status">'+statusLabel+'</div>'+
+      (status==="done" ? '<div class="stage-chevron">'+icon("chevronDown",16)+'</div>' : '');
+    block.appendChild(head);
+
+    var bodyEl = document.createElement("div");
+    bodyEl.className = "stage-body";
+
+    if(status==="locked"){
+      bodyEl.innerHTML = '<div style="font-size:12px;color:var(--text-dim);padding-top:2px;">Станет доступен после завершения предыдущего этапа.</div>';
+    } else if(status==="done"){
+      bodyEl.appendChild(renderStageReadonly(trip, stageNum));
+    } else {
+      if(stageNum===5){
+        bodyEl.appendChild(renderApprovalForm(trip));
+      } else if(stageNum===1){
+        bodyEl.appendChild(renderStageReadonly(trip, 1));
+      } else {
+        bodyEl.appendChild(renderStageForm(trip, stageNum));
+      }
+    }
+    block.appendChild(bodyEl);
+
+    head.addEventListener("click", function(){
+      if(status==="done"){
+        block.classList.toggle("open");
+      }
+    });
+
+    return block;
+  }
+
+  function renderStageReadonly(trip, stageNum){
+    var wrap = document.createElement("div");
+    wrap.className = "stage-view";
+    if(stageNum===5){
+      var a = trip.approval||{};
+      ["manager","deputyCeo","hr"].forEach(function(role){
+        var labels = {manager:"Руководитель", deputyCeo:"Зам. генерального директора", hr:"HR"};
+        var r = a[role]||{};
+        var cls = r.decision==="Согласовано"?"approved":(r.decision==="Отклонено"?"rejected":"pending");
+        var div = document.createElement("div");
+        div.innerHTML = '<div class="kv"><span>'+labels[role]+'</span><span>'+escapeHtml(r.fullName||"—")+' <span class="decision-badge '+cls+'">'+escapeHtml(r.decision||"—")+'</span></span></div>';
+        wrap.appendChild(div);
+      });
+      return wrap;
+    }
+    if(stageNum===1){
+      var app = trip.application||{};
+      var rows = [
+        ["ФИО сотрудника",app.fullName],["Должность",app.position],
+        ["Отдел/подразделение",app.department],["Назначение",app.destination],
+        ["Дата начала",fmtDate(app.dateStart)],["Дата окончания",fmtDate(app.dateEnd)],
+        ["Инициатор",app.initiator],["Основание",app.reason]
+      ];
+      rows.forEach(function(r){ wrap.innerHTML += kvRow(r[0],r[1]); });
+      return wrap;
+    }
+    var key = STAGE_DATA_KEY[stageNum];
+    var data = trip[key]||{};
+    var fields = STAGE_FIELDS[stageNum]||[];
+    fields.forEach(function(f){
+      wrap.innerHTML += kvRow(f.label, data[f.key]);
+    });
+    if(stageNum===6){
+      wrap.innerHTML += integrationStatusHtml(trip);
+      var retryWrap = document.createElement("div");
+      retryWrap.style.marginTop = "10px";
+      retryWrap.style.textAlign = "right";
+      var btn = document.createElement("button");
+      btn.className = "btn-secondary";
+      btn.innerHTML = icon("send",14)+" Отправить в 1С повторно";
+      btn.addEventListener("click", function(){ send1C(trip); });
+      retryWrap.appendChild(btn);
+      wrap.appendChild(retryWrap);
+    }
+    return wrap;
+  }
+
+  function kvRow(label, value){
+    return '<div class="kv"><span>'+escapeHtml(label)+'</span><span>'+escapeHtml(value||"—")+'</span></div>';
+  }
+
+  function renderStageForm(trip, stageNum){
+    var wrap = document.createElement("div");
+    var key = STAGE_DATA_KEY[stageNum];
+    var data = trip[key]||{};
+    var fields = STAGE_FIELDS[stageNum]||[];
+    var formId = "stageForm"+stageNum;
+    var html = '<form id="'+formId+'">';
+    fields.forEach(function(f){
+      var v = data[f.key]!=null?data[f.key]:"";
+      html += '<div class="field"><label>'+escapeHtml(f.label)+'</label>';
+      if(f.type==="textarea"){
+        html += '<textarea data-key="'+f.key+'">'+escapeHtml(v)+'</textarea>';
+      } else if(f.type==="select"){
+        html += '<select data-key="'+f.key+'">';
+        html += '<option value="">—</option>';
+        f.options.forEach(function(o){
+          html += '<option value="'+escapeHtml(o)+'"'+(v===o?" selected":"")+'>'+escapeHtml(o)+'</option>';
+        });
+        html += '</select>';
+      } else {
+        html += '<input type="'+f.type+'" data-key="'+f.key+'" value="'+escapeHtml(v)+'">';
+      }
+      html += '</div>';
+    });
+    html += '<div class="stage-actions"><button type="submit" class="btn-primary">'+icon("check",15)+' Завершить этап</button></div>';
+    html += '</form>';
+    wrap.innerHTML = html;
+
+    var formEl = wrap.querySelector("form");
+    if(stageNum===6){
+      var statusDiv = document.createElement("div");
+      statusDiv.innerHTML = integrationStatusHtml(trip);
+      formEl.insertBefore(statusDiv, formEl.lastElementChild);
+    }
+
+    formEl.addEventListener("submit", function(e){
+      e.preventDefault();
+      var newData = Object.assign({}, data);
+      fields.forEach(function(f){
+        var el = wrap.querySelector('[data-key="'+f.key+'"]');
+        newData[f.key] = el.value;
+      });
+      trip[key] = newData;
+      advanceStage(trip);
+      saveTrips();
+      renderDrawer();
+      renderBoard();
+      renderStats();
+      toast('Этап «'+STAGE_TITLES[stageNum-1]+'» завершён', "success");
+      if(stageNum===6){
+        send1C(trip);
+      }
+    });
+
+    return wrap;
+  }
+
+  function renderApprovalForm(trip){
+    var wrap = document.createElement("div");
+    var a = trip.approval;
+    var roles = [
+      {key:"manager", label:"Руководитель"},
+      {key:"deputyCeo", label:"Зам. генерального директора"},
+      {key:"hr", label:"HR"}
+    ];
+    var html = "";
+    var missing = roles.filter(function(r){ return a[r.key].decision!=="Согласовано"; });
+    if(missing.length>0){
+      html += '<div class="approval-warning">'+icon("alert",16)+'<span>Ожидается решение «Согласовано» от: '+
+        missing.map(function(r){return r.label;}).join(", ")+
+        '. Переход к изданию приказа заблокирован, пока не согласуют все трое.</span></div>';
+    }
+    html += '<form id="approvalForm">';
+    roles.forEach(function(r){
+      var d = a[r.key];
+      html += '<div class="approver"><h4>'+r.label+'</h4>';
+      html += '<div class="field"><label>ФИО</label><input type="text" data-role="'+r.key+'" data-field="fullName" value="'+escapeHtml(d.fullName||"")+'"></div>';
+      html += '<div class="row2">';
+      html += '<div class="field"><label>Решение</label><select data-role="'+r.key+'" data-field="decision">';
+      ["На рассмотрении","Согласовано","Отклонено"].forEach(function(o){
+        html += '<option value="'+o+'"'+(d.decision===o?" selected":"")+'>'+o+'</option>';
+      });
+      html += '</select></div>';
+      html += '<div class="field"><label>Дата решения</label><input type="date" data-role="'+r.key+'" data-field="date" value="'+escapeHtml(d.date||"")+'"></div>';
+      html += '</div></div>';
+    });
+    html += '<div class="stage-actions"><button type="submit" class="btn-primary">'+icon("check",15)+' Завершить этап</button></div>';
+    html += '</form>';
+    wrap.innerHTML = html;
+
+    wrap.querySelector("form").addEventListener("submit", function(e){
+      e.preventDefault();
+      roles.forEach(function(r){
+        wrap.querySelectorAll('[data-role="'+r.key+'"]').forEach(function(el){
+          trip.approval[r.key][el.getAttribute("data-field")] = el.value;
+        });
+      });
+      var allApproved = roles.every(function(r){ return trip.approval[r.key].decision==="Согласовано"; });
+      saveTrips();
+      renderDrawer();
+      renderBoard();
+      if(!allApproved){
+        toast("Данные согласования сохранены. Ожидается решение остальных согласующих.", "info");
+        return;
+      }
+      advanceStage(trip);
+      saveTrips();
+      renderDrawer();
+      renderBoard();
+      renderStats();
+      toast("Все согласующие одобрили — этап «Согласование» завершён", "success");
+    });
+
+    return wrap;
+  }
+
+  function advanceStage(trip){
+    trip.stage = trip.stage + 1;
+    if(trip.stage > STAGE_TITLES.length) trip.stage = FINAL_STAGE;
+  }
+
+  // ---------- 1C integration ----------
+  function buildOrderXml(trip){
+    var o = trip.order||{}, app = trip.application||{};
+    var esc = function(s){ return String(s==null?"":s)
+      .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); };
+    return "<TripOrder>\n"+
+      "  <Number>"+esc(o.number)+"</Number>\n"+
+      "  <Date>"+esc(o.date)+"</Date>\n"+
+      "  <Employee>\n"+
+      "    <FullName>"+esc(app.fullName)+"</FullName>\n"+
+      "    <Position>"+esc(app.position)+"</Position>\n"+
+      "    <Department>"+esc(app.department)+"</Department>\n"+
+      "  </Employee>\n"+
+      "  <Destination>"+esc(app.destination)+"</Destination>\n"+
+      "  <PeriodStart>"+esc(app.dateStart)+"</PeriodStart>\n"+
+      "  <PeriodEnd>"+esc(app.dateEnd)+"</PeriodEnd>\n"+
+      "  <SignedBy>"+esc(o.signedBy)+"</SignedBy>\n"+
+      "  <Note>"+esc(o.note)+"</Note>\n"+
+      "</TripOrder>";
+  }
+
+  function send1C(trip){
+    var xml = buildOrderXml(trip);
+    if(state.settings.mode==="http"){
+      if(!state.settings.url){
+        trip.order.uploadStatus = {status:"error", timestamp:new Date().toISOString(), error:"Не указан URL HTTP-сервиса в настройках"};
+        finishSend(trip, false, "Не указан URL HTTP-сервиса в настройках");
+        return;
+      }
+      var auth = btoa(unescape(encodeURIComponent((state.settings.login||"")+":"+(state.password||""))));
+      fetch(state.settings.url, {
+        method:"POST",
+        headers:{"Content-Type":"application/xml","Authorization":"Basic "+auth},
+        body: xml
+      }).then(function(res){
+        if(!res.ok) throw new Error("HTTP "+res.status);
+        trip.order.uploadStatus = {status:"sent", timestamp:new Date().toISOString(), error:null};
+        finishSend(trip, true);
+      }).catch(function(err){
+        trip.order.uploadStatus = {status:"error", timestamp:new Date().toISOString(), error:err.message};
+        finishSend(trip, false, err.message);
+      });
+    } else {
+      try{
+        var blob = new Blob([xml], {type:"application/xml"});
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement("a");
+        a.href = url;
+        a.download = "prikaz_"+(trip.order.number||trip.id)+".xml";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        trip.order.uploadStatus = {status:"sent", timestamp:new Date().toISOString(), error:null};
+        finishSend(trip, true);
+      }catch(err){
+        trip.order.uploadStatus = {status:"error", timestamp:new Date().toISOString(), error:err.message};
+        finishSend(trip, false, err.message);
+      }
+    }
+  }
+  function finishSend(trip, ok, errMsg){
+    saveTrips();
+    renderDrawer();
+    if(ok) toast("Приказ успешно передан в 1С", "success");
+    else toast("Ошибка отправки в 1С: "+(errMsg||"неизвестная ошибка"), "error");
+  }
+
+  function integrationStatusHtml(trip){
+    var s = (trip.order && trip.order.uploadStatus) || {status:"none"};
+    var modeLabel = state.settings.mode==="http" ? "HTTP-сервис 1С" : "файл выгрузки";
+    if(s.status==="sent"){
+      return '<div class="integration-status sent"><span>'+icon("checkCircle",15)+'Отправлено ('+modeLabel+')'+(s.timestamp?" · "+new Date(s.timestamp).toLocaleString("ru-RU"):"")+'</span></div>';
+    }
+    if(s.status==="error"){
+      return '<div class="integration-status error"><span>'+icon("xCircle",15)+'Ошибка отправки: '+escapeHtml(s.error||"неизвестная ошибка")+(s.timestamp?" · "+new Date(s.timestamp).toLocaleString("ru-RU"):"")+'</span></div>';
+    }
+    return '<div class="integration-status none"><span>'+icon("infoCircle",15)+'Ещё не отправлялось в 1С ('+modeLabel+')</span></div>';
+  }
+
+  // ---------- Demo data ----------
+  function buildDemoData(){
+    var now = Date.now();
+    var iso = function(daysAgo){ return new Date(now - daysAgo*86400000).toISOString(); };
+    var d = function(daysFromNow){ var dt = new Date(now + daysFromNow*86400000); return dt.toISOString().slice(0,10); };
+
+    return [
+      {
+        id: uid(), createdAt: iso(1), stage: 2,
+        application:{fullName:"Иванов Пётр Сергеевич", position:"Менеджер по продажам", department:"Отдел продаж",
+          destination:"Алматы, Казахстан", dateStart:d(10), dateEnd:d(13), initiator:"Смирнова А.В.",
+          reason:"Переговоры с региональным партнёром"},
+        purpose:{}, tickets:{}, hotel:{},
+        approval:{manager:{fullName:"",decision:"На рассмотрении",date:""},deputyCeo:{fullName:"",decision:"На рассмотрении",date:""},hr:{fullName:"",decision:"На рассмотрении",date:""}},
+        order:{uploadStatus:{status:"none",timestamp:null,error:null}}, payment:{}, report:{}, timesheet:{}
+      },
+      {
+        id: uid(), createdAt: iso(3), stage: 4,
+        application:{fullName:"Смирнова Анна Викторовна", position:"Руководитель отдела маркетинга", department:"Маркетинг",
+          destination:"Москва, Россия", dateStart:d(15), dateEnd:d(18), initiator:"Ахметов Р.К.",
+          reason:"Участие в отраслевой конференции"},
+        purpose:{description:"Представить компанию на конференции MarketingPro и провести переговоры с ключевыми поставщиками.",
+          tasks:"Подготовить презентацию\nПровести встречи с 3 партнёрами\nСобрать материалы для отчёта", expectedResult:"Подписанные протоколы о намерениях с двумя партнёрами"},
+        tickets:{transport:"Самолёт", route:"Алматы — Москва — Алматы", dateDepart:d(15), dateReturn:d(18), bookingNumber:"KC-77841", cost:"185000"},
+        hotel:{},
+        approval:{manager:{fullName:"",decision:"На рассмотрении",date:""},deputyCeo:{fullName:"",decision:"На рассмотрении",date:""},hr:{fullName:"",decision:"На рассмотрении",date:""}},
+        order:{uploadStatus:{status:"none",timestamp:null,error:null}}, payment:{}, report:{}, timesheet:{}
+      },
+      {
+        id: uid(), createdAt: iso(5), stage: 5,
+        application:{fullName:"Сидоров Марат Ерланович", position:"Инженер-технолог", department:"Производство",
+          destination:"Астана, Казахстан", dateStart:d(7), dateEnd:d(9), initiator:"Ким Д.В.",
+          reason:"Приёмка нового оборудования на заводе-изготовителе"},
+        purpose:{description:"Приёмо-сдаточные испытания линии упаковки перед отгрузкой.", tasks:"Проверить комплектность\nПодписать акт приёмки\nПровести пуско-наладку", expectedResult:"Подписанный акт приёмки оборудования"},
+        tickets:{transport:"Поезд", route:"Алматы — Астана — Алматы", dateDepart:d(7), dateReturn:d(9), bookingNumber:"TR-40213", cost:"42000"},
+        hotel:{name:"Hotel Sultan", address:"г. Астана, ул. Кабанбай батыра, 15", dateCheckin:d(7), dateCheckout:d(9), bookingNumber:"HS-9931", cost:"58000"},
+        approval:{manager:{fullName:"Ахметов Руслан Каирович",decision:"Согласовано",date:d(-1)},deputyCeo:{fullName:"",decision:"На рассмотрении",date:""},hr:{fullName:"",decision:"На рассмотрении",date:""}},
+        order:{uploadStatus:{status:"none",timestamp:null,error:null}}, payment:{}, report:{}, timesheet:{}
+      },
+      {
+        id: uid(), createdAt: iso(12), stage: 7,
+        application:{fullName:"Ахметова Гульнара Бахытовна", position:"Директор по развитию", department:"Дирекция",
+          destination:"Дубай, ОАЭ", dateStart:d(-3), dateEnd:d(1), initiator:"Ким Д.В.",
+          reason:"Международная выставка и переговоры с дистрибьютором"},
+        purpose:{description:"Расширение дистрибуции на рынке ОАЭ.", tasks:"Посетить выставку Gulfood\nПровести переговоры с дистрибьютором\nПодписать дилерское соглашение", expectedResult:"Подписанное дилерское соглашение"},
+        tickets:{transport:"Самолёт", route:"Алматы — Дубай — Алматы", dateDepart:d(-3), dateReturn:d(1), bookingNumber:"EK-55210", cost:"420000"},
+        hotel:{name:"Grand Millennium", address:"Dubai, Sheikh Zayed Road", dateCheckin:d(-3), dateCheckout:d(1), bookingNumber:"GM-2214", cost:"310000"},
+        approval:{manager:{fullName:"Ким Дмитрий Витальевич",decision:"Согласовано",date:d(-8)},deputyCeo:{fullName:"Нурланов Тимур Аскарович",decision:"Согласовано",date:d(-7)},hr:{fullName:"Бекова Айгуль Сериковна",decision:"Согласовано",date:d(-7)}},
+        order:{number:"114/2026", date:d(-6), signedBy:"Ким Дмитрий Витальевич", note:"Приказ о направлении в командировку",
+          uploadStatus:{status:"sent", timestamp:iso(6), error:null}},
+        payment:{}, report:{}, timesheet:{}
+      },
+      {
+        id: uid(), createdAt: iso(30), stage: 10,
+        application:{fullName:"Ким Дмитрий Витальевич", position:"Генеральный директор", department:"Дирекция",
+          destination:"Шымкент, Казахстан", dateStart:d(-25), dateEnd:d(-22), initiator:"Совет директоров",
+          reason:"Открытие нового регионального склада"},
+        purpose:{description:"Официальное открытие регионального распределительного склада.", tasks:"Провести церемонию открытия\nВстретиться с региональной администрацией\nПроверить готовность склада", expectedResult:"Склад введён в эксплуатацию"},
+        tickets:{transport:"Автомобиль", route:"Алматы — Шымкент — Алматы", dateDepart:d(-25), dateReturn:d(-22), bookingNumber:"—", cost:"65000"},
+        hotel:{name:"Rixos Khadisha Shymkent", address:"г. Шымкент, пр. Тауке хана", dateCheckin:d(-25), dateCheckout:d(-22), bookingNumber:"RX-1187", cost:"96000"},
+        approval:{manager:{fullName:"Совет директоров",decision:"Согласовано",date:d(-27)},deputyCeo:{fullName:"Нурланов Тимур Аскарович",decision:"Согласовано",date:d(-27)},hr:{fullName:"Бекова Айгуль Сериковна",decision:"Согласовано",date:d(-26)}},
+        order:{number:"098/2026", date:d(-26), signedBy:"Ким Дмитрий Витальевич", note:"Приказ о направлении в командировку",
+          uploadStatus:{status:"sent", timestamp:iso(26), error:null}},
+        payment:{perDiem:"12000", advance:"150000", date:d(-25), method:"На карту"},
+        report:{summary:"Склад открыт в срок, региональная администрация выразила поддержку проекту.", dateSubmitted:d(-21), attachments:"Авансовый отчёт, фотоотчёт с церемонии"},
+        timesheet:{days:"4", code:"К", dateEntered:d(-20), enteredBy:"Бекова Айгуль Сериковна"}
+      }
+    ];
+  }
+
+  // ---------- init ----------
+  document.getElementById("svgLogo").innerHTML = icon("briefcase",17);
+  document.getElementById("btnNewTrip").innerHTML = icon("plus",16)+" Новая заявка";
+  document.getElementById("btnSettings").innerHTML = icon("settings",17);
+  document.getElementById("btnDeleteTrip").innerHTML = icon("trash",16);
+  document.getElementById("btnCloseDrawer").innerHTML = icon("x",17);
+  document.querySelector("#overlayNew .modal h2").innerHTML = icon("briefcase",18)+" Новая заявка на командирование";
+  document.getElementById("btnTheme").addEventListener("click", toggleTheme);
+
+  initTheme();
+  load();
+  renderBoard();
+  renderStats();
+})();
+</script>
+</body>
+</html>
